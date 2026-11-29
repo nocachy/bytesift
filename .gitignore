@@ -1,0 +1,18 @@
+# Credentials & Local Configs
+router.php
+.env
+.env.*
+*.pem
+*.key
+# Temporary / Local Dev / Swarm Artifacts
+docker-compose.override.yml
+*.log
+*.tmp
+*.bak
+*.swp
+/cache/
+/tmp/
+# OS / Editor Junk
+.DS_Store
+Thumbs.db
+desktop.ini
