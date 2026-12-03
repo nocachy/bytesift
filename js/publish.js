@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-
 /*
  * ByteSift — 1-click "Publish to Nostr"
  *
@@ -41,7 +40,7 @@
 		'wss://relay.nostr.band',
 		'wss://nostr.mom'
 	];
-	const TARGET_POW_DIFFICULTY = 16;     // leading zero bits (NIP-13). 0 disables PoW. ~16 = instant, 20 = a few seconds, 24+ = slow.
+	const TARGET_POW_DIFFICULTY = 20;     // leading zero bits (NIP-13). 0 disables PoW. ~16 = instant, 20 = a few seconds, 24+ = slow.
 	const RELAY_TIMEOUT_MS = 7000;        // per relay: connect + wait for ["OK", ...]
 	const CONFIRM_BEFORE_PUBLISH = true;  // show the exact SHA-256 + what becomes public, and require a click
 	const DISCOVER_USER_RELAYS = true;    // also publish to the signer's own write relays (NIP-65, kind 10002)
@@ -55,7 +54,7 @@
 	const LIST_CAPS = {
 		permissions: 300, endpoints: 200, components: 200, secrets: 100, backendServices: 50,
 		'audit.components': 150, 'audit.deepLinks': 100, 'audit.trackers': 120, 'audit.crypto': 40,
-		'audit.findings': 80, 'audit.native.libs': 100
+		'audit.findings': 80, 'audit.native.libs': 100, 'audit.pkg.deps.list': 150, 'audit.pkg.natives': 40, 'audit.pkg.notable': 30
 	};
 	// Never published, even if a future version of the analyzer adds them: bulky telemetry.
 	const STRIP_KEYS = ['rawStrings', 'strings', 'scannedInternalFiles', 'scannedFileList', 'noiseEndpoints', 'schemaNoiseEndpoints'];
@@ -78,6 +77,8 @@
 		];
 		if (reportData.mimeType) tags.push(['m', reportData.mimeType]);
 		tags.push(['size', String(reportData.size)]);
+		if (reportData.artifact && /^[a-z0-9-]{1,40}$/.test(reportData.artifact.type || '')) tags.push(['artifact-type', reportData.artifact.type]);
+		if (reportData.artifact && typeof reportData.artifact.purl === 'string' && /^pkg:[\w.+-]+\/[^\s]{1,300}$/.test(reportData.artifact.purl)) tags.push(['i', reportData.artifact.purl]);   // single-letter tag: relays can index it
 		tags.push(['alt', `ByteSift security analysis report for SHA-256 ${sha}: ${verdict}`]);
 
 		return {

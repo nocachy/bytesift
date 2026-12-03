@@ -15,7 +15,6 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-
 /*
  * ByteSift — open a published report by hash  (https://bytesift.nostrwat.ch/<sha256>)
  *
@@ -235,6 +234,7 @@
 		if (risk && Array.isArray(risk.basis) && risk.basis.length) row('Basis', text(risk.basis.slice(0, 6).map(b => str(b, 160)).join(' · '), 'text-slate-300'));
 		if (risk && Array.isArray(risk.limitations) && risk.limitations.length) row('Limitations', text(risk.limitations.slice(0, 6).map(b => str(b, 160)).join(' '), 'text-slate-500'));
 		row('Published', text(new Date(sel.created_at * 1000).toLocaleString(), 'text-slate-200'));
+		if (report.artifact && typeof report.artifact === 'object') row('Artifact', text([str(report.artifact.type, 40), [str(report.artifact.name, 120), str(report.artifact.version, 40)].filter(Boolean).join(' ')].filter(Boolean).join(' · '), 'text-slate-200 font-mono'));
 		row('SHA-256', text(sha));
 		if (/^[0-9a-f]{40}$/.test(report.sha1 || '')) row('SHA-1', text(report.sha1));
 		if (/^[0-9a-f]{32}$/.test(report.md5 || '')) row('MD5', text(report.md5));
@@ -459,6 +459,9 @@
 		try { history.replaceState(null, '', base || '/'); } catch (_) {}
 		window.BYTESIFT_REPORT = '';
 	});
+
+	window.ByteSiftLookup = lookupReports;                                   // used by diff.js
+	window.ByteSiftTrust = { isTrusted: (hex) => TRUSTED_AUTHORS.includes(hex), npubOf };
 
 	run();
 })();

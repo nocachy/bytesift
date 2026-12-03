@@ -1,21 +1,3 @@
-/**
- * ByteSift — local, zero-upload artifact analysis and Nostr reporting.
- * Copyright (C) 2026 ByteSift Contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
-
 /*
  * ByteSift — static security audit (Android), 100% client side.
  *
@@ -52,6 +34,11 @@
 			fromReport: false,
 			signing: { schemes: [], certs: [], apksChecked: 0, apksSigned: 0, lineage: false, perApk: [] },
 			manifest: null,
+			pkg: null,
+			doc: null,
+			gguf: null,
+			pe: null,
+			file: null,
 			components: [],
 			counts: {},
 			deepLinks: [],
@@ -60,7 +47,8 @@
 			native: { abis: [], libs: [], frameworks: [], packers: [], indicators: [] },
 			crypto: [],
 			findings: [],
-			_packages: new Set()
+			_packages: new Set(),
+			_requested: new Set()
 		};
 	}
 	const ensure = () => { if (!state.audit) state.audit = newAuditState(); return state.audit; };
@@ -489,6 +477,9 @@
 		au.empty = false;
 		const pkg = aStr(root, 'package');
 		const app = kids(root, 'application')[0] || { attrs: {}, children: [] };
+		// Permissions the app actually REQUESTS (<uses-permission>), as opposed to strings that merely appear in the manifest
+		// (e.g. android:permission="…" guards on its own services, which are permissions callers must hold).
+		for (const tag of ['uses-permission', 'uses-permission-sdk-23', 'uses-permission-sdk-m']) for (const el of kids(root, tag)) { const n = aStr(el, 'name'); if (n) au._requested.add(n); }
 		const sdk = kids(root, 'uses-sdk')[0];
 		const first = !au.manifest;
 		const minSdk = sdk ? aNum(sdk, 'minSdkVersion') : null;
@@ -865,6 +856,11 @@
 		const sg = au.signing, m = au.manifest;
 		const leaf = sg.certs.filter(c => c.leaf);
 		const list = (arr, n = 6) => arr.slice(0, n).join(', ') + (arr.length > n ? ` … (+${arr.length - n})` : '');
+		if (au.pkg && Array.isArray(au.pkg.findings)) au.pkg.findings.forEach(f => F.push({ sev: f.sev, cat: f.cat || 'Package', title: f.title, detail: f.detail || '', evidence: f.evidence || [] }));
+		if (au.doc && Array.isArray(au.doc.findings)) au.doc.findings.forEach(f => F.push({ sev: f.sev, cat: f.cat || 'Document', title: f.title, detail: f.detail || '', evidence: f.evidence || [] }));
+		if (au.gguf && Array.isArray(au.gguf.findings)) au.gguf.findings.forEach(f => F.push({ sev: f.sev, cat: f.cat || 'Model', title: f.title, detail: f.detail || '', evidence: f.evidence || [] }));
+		if (au.pe && Array.isArray(au.pe.findings)) au.pe.findings.forEach(f => F.push({ sev: f.sev, cat: f.cat || 'Binary', title: f.title, detail: f.detail || '', evidence: f.evidence || [] }));
+		if (au.file && Array.isArray(au.file.findings)) au.file.findings.forEach(f => F.push({ sev: f.sev, cat: f.cat || 'Other', title: f.title, detail: f.detail || '', evidence: f.evidence || [] }));
 
 		// --- signing
 		if (sg.apksChecked > 0 && sg.apksSigned === 0) add('High', 'Signing', 'Package is not signed', 'No META-INF signature files and no APK Signing Block were found. Android will refuse to install it.');
@@ -968,6 +964,16 @@
 	function finalizeAudit() {
 		if (typeof state === 'undefined') return;
 		const au = ensure();
+		// Replace the string-pool guess with the real <uses-permission> list (keeps the existing risk classification).
+		if (!au.fromReport && au.manifest && typeof addPermission === 'function' && state._permMap) {
+			const old = new Map(state.permissions.map(p => [p.name, p]));
+			state.permissions = []; state._permMap = new Map();
+			for (const name of au._requested) {
+				const prev = old.get(name);
+				if (prev) { state.permissions.push(prev); state._permMap.set(name, prev); }
+				else addPermission(name, name.startsWith('android.permission.') ? 'Android System Permission' : 'Custom App Permission', 'Declared in AndroidManifest.xml', 'AndroidManifest.xml');
+			}
+		}
 		if (!au.fromReport) {
 			au.trackers = matchTrackers(au._packages);
 			if (au.trackers.length) au.empty = false;
@@ -1005,7 +1011,7 @@
 		const label = document.getElementById('visibleCountLabel');
 
 		if (!au || au.empty) {
-			panel.innerHTML = card('Security audit', `<p class="text-sm text-slate-400 py-6 text-center">No Android-specific audit data for this file. The audit covers .apk / .xapk / .apks packages (signing certificate, manifest, network security config, SDKs and native libraries).</p>`);
+			panel.innerHTML = card('Security audit', `<p class="text-sm text-slate-400 py-6 text-center">No audit data for this file type. The audit covers Android packages (.apk / .xapk / .apks: signing certificate, manifest, network security config, SDKs, native libraries) npm / PyPI packages (.tgz, .whl, sdist), Office documents, GGUF language models, and Windows executables.</p>`);
 			if (label) label.textContent = '0 findings';
 			return;
 		}
@@ -1013,7 +1019,14 @@
 
 		// findings
 		const fs = au.findings.filter(f => match(f.sev, f.cat, f.title, f.detail));
-		parts.push(card('Findings', fs.length ? `<ul class="space-y-2">${fs.map(f => `<li class="flex gap-3 items-start">${pill(f.sev)}<div class="min-w-0"><div class="text-sm text-slate-100"><span class="text-slate-500 text-xs mr-2">${esc(f.cat)}</span>${esc(f.title)}</div>${f.detail ? `<div class="text-xs text-slate-400 mt-0.5 break-words">${esc(f.detail)}</div>` : ''}</div></li>`).join('')}</ul>` : '<p class="text-sm text-slate-500">No findings.</p>', `${fs.length} of ${au.findings.length}`));
+		parts.push(card('Findings', fs.length ? `<ul class="space-y-2">${fs.map(f => `<li class="flex gap-3 items-start">${pill(f.sev)}<div class="min-w-0"><div class="text-sm text-slate-100"><span class="text-slate-500 text-xs mr-2">${esc(f.cat)}</span>${esc(f.title)}</div>${f.detail ? `<div class="text-xs text-slate-400 mt-0.5 break-words">${esc(f.detail)}</div>` : ''}${(f.evidence || []).slice(0, 3).map(e => `<div class="text-[11px] font-mono text-slate-500 mt-0.5 break-all"><span class="text-slate-400">${esc(e.source)}${e.path ? ' · ' + esc(e.path) : ''}</span> ${e.value ? esc(e.value) : ''}</div>`).join('')}</div></li>`).join('')}</ul>` : '<p class="text-sm text-slate-500">No findings.</p>', `${fs.length} of ${au.findings.length}`));
+
+		// package (npm / PyPI)
+		if (au.pkg && window.ByteSiftPkg) parts.push(window.ByteSiftPkg.renderCard(au.pkg, { esc, card, chip, SEV }));
+		if (au.doc && window.ByteSiftDoc) parts.push(window.ByteSiftDoc.renderCard(au.doc, { esc, card, chip, SEV }));
+		if (au.gguf && window.ByteSiftGguf) parts.push(window.ByteSiftGguf.renderCard(au.gguf, { esc, card, chip, SEV }));
+		if (au.pe && window.ByteSiftPe) parts.push(window.ByteSiftPe.renderCard(au.pe, { esc, card, chip, SEV }));
+		if (au.file && window.ByteSiftFormats) parts.push(window.ByteSiftFormats.renderCard(au.file, { esc, card, chip, SEV }));
 
 		// signing
 		const sg = au.signing;
@@ -1135,7 +1148,12 @@
 			trackers: au.trackers.slice(0, 120),
 			native: { abis: au.native.abis.slice(0, 8), frameworks: au.native.frameworks, packers: au.native.packers, indicators: au.native.indicators.slice(0, 20), libs: au.native.libs.slice(0, 120) },
 			crypto: au.crypto.slice(0, 40).map(c => ({ kind: c.kind, value: c.value, source: c.source })),
-			findings: au.findings.slice(0, MAX_FINDINGS)
+			findings: au.findings.slice(0, MAX_FINDINGS).map(f => (f.evidence && f.evidence.length ? { ...f, evidence: f.evidence.slice(0, 3).map(e => ({ source: S(e.source, 160), path: S(e.path, 100), value: S(e.value, 160) })) } : { sev: f.sev, cat: f.cat, title: f.title, detail: f.detail })),
+			pkg: (au.pkg && window.ByteSiftPkg) ? window.ByteSiftPkg.forReport(au.pkg) : undefined,
+			doc: (au.doc && window.ByteSiftDoc) ? window.ByteSiftDoc.forReport(au.doc) : undefined,
+			gguf: (au.gguf && window.ByteSiftGguf) ? window.ByteSiftGguf.forReport(au.gguf) : undefined,
+			pe: (au.pe && window.ByteSiftPe) ? window.ByteSiftPe.forReport(au.pe) : undefined,
+			file: (au.file && window.ByteSiftFormats) ? window.ByteSiftFormats.forReport(au.file) : undefined
 		};
 	}
 
@@ -1183,7 +1201,12 @@
 			indicators: A(nt.indicators, 20).map(i => ({ lib: S(i && i.lib, 100), hits: A(i && i.hits, 10).map(x => S(x, 80)) }))
 		};
 		au.crypto = A(r.crypto, 40).filter(c => c && c.value).map(c => ({ kind: ['nsec', 'npub', 'lnurl', 'bolt11', 'bitcoin'].includes(c.kind) ? c.kind : 'npub', value: S(c.value, 200), full: '', source: S(c.source, 200) }));
-		au.findings = A(r.findings, MAX_FINDINGS).filter(f => f && f.title).map(f => ({ sev: sev(f.sev), cat: S(f.cat, 30), title: S(f.title, 200), detail: S(f.detail, 400) }));
+		au.findings = A(r.findings, MAX_FINDINGS).filter(f => f && f.title).map(f => ({ sev: sev(f.sev), cat: S(f.cat, 30), title: S(f.title, 200), detail: S(f.detail, 400), evidence: A(f.evidence, 3).filter(e => e && typeof e === 'object').map(e => ({ source: S(e.source, 160), path: S(e.path, 100), value: S(e.value, 160) })) }));
+		if (r.pkg && window.ByteSiftPkg) au.pkg = window.ByteSiftPkg.sanitize(r.pkg);
+		if (r.doc && window.ByteSiftDoc) au.doc = window.ByteSiftDoc.sanitize(r.doc);
+		if (r.gguf && window.ByteSiftGguf) au.gguf = window.ByteSiftGguf.sanitize(r.gguf);
+		if (r.pe && window.ByteSiftPe) au.pe = window.ByteSiftPe.sanitize(r.pe);
+		if (r.file && window.ByteSiftFormats) au.file = window.ByteSiftFormats.sanitize(r.file);
 		return au;
 	}
 

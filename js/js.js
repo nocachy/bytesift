@@ -1,21 +1,3 @@
-/**
- * ByteSift — local, zero-upload artifact analysis and Nostr reporting.
- * Copyright (C) 2026 ByteSift Contributors
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
- */
-
 // =========================================================================
 // GLOBAL STATE & SECURITY CLASSIFICATION RULES
 // =========================================================================
@@ -89,7 +71,12 @@ const NOISE_URL_PATTERNS = [
 	/^https?:\/\/developer\.android\.com\/reference/i,
 	/^https?:\/\/localhost(?::\d+)?(?:\/|$)/i,
 	/^https?:\/\/127\.0\.0\.1(?::\d+)?(?:\/|$)/i,
-	/^https?:\/\/example\.com/i
+	/^https?:\/\/example\.com/i,
+	// Office Open XML namespaces and relationship types: present in every document, never an endpoint
+	/^https?:\/\/schemas\.openxmlformats\.org\//i,
+	/^https?:\/\/schemas\.microsoft\.com\//i,
+	/^https?:\/\/purl\.oclc\.org\//i,
+	/^https?:\/\/schemas\.xmlsoap\.org\//i
 ];
 
 // =========================================================================
@@ -209,6 +196,17 @@ async function processUploadedFile(file) {
 	loadingState.classList.remove('hidden');
 
 	try {
+		// GGUF models are routed first: they are often many GB, so only the header is read (never file.arrayBuffer()).
+		if (window.ByteSiftGguf) {
+			if (await window.ByteSiftGguf.sniff(file)) {
+				await window.ByteSiftGguf.analyzeFile(file);
+				finalizeAndRenderDashboard();
+				return;
+			}
+			if (getFileExtension(file.name) === 'gguf') throw new Error('This file is named .gguf but does not start with the GGUF signature, so it is not a valid GGUF model (or the download is damaged).');
+		}
+		// Files too big to hold in memory (multi-GB safetensors and similar): header-level analysis through file.slice.
+		if (window.ByteSiftFormats && await window.ByteSiftFormats.analyzeLarge(file)) { finalizeAndRenderDashboard(); return; }
 		updateProgress('Reading File Buffer...', `Loading ${file.name} (${formatBytes(file.size)})`, 10);
 		const buffer = await file.arrayBuffer();
 		try { state.sha256 = await computeSha256Hex(buffer); } catch (hashErr) { console.warn('SHA-256 unavailable:', hashErr); state.sha256 = ''; }
@@ -219,8 +217,16 @@ async function processUploadedFile(file) {
 		state.mimeType = guessMimeType(getFileExtension(file.name));
 		const ext = getFileExtension(file.name);
 
+		// Packages (npm .tgz, PyPI .whl / sdist) are handled by pkg.js; it returns false for anything else
+		const peHandled = window.ByteSiftPe ? await window.ByteSiftPe.analyzeFile(file, buffer, ext) : false;
+		const docHandled = peHandled || ((typeof analyzeDocumentFile === 'function') ? await analyzeDocumentFile(file, buffer, ext) : false);
+		const pkgHandled = docHandled || ((typeof analyzePackageFile === 'function') ? await analyzePackageFile(file, buffer, ext) : false);
+
 		// Route 6: Standalone Raw Files (.xml, .dex)
-		if (ext === 'xml' || isBinaryAXML(buffer)) {
+		if (pkgHandled) {
+			// done: state.audit.pkg is filled
+		}
+		else if (ext === 'xml' || isBinaryAXML(buffer)) {
 			state.detectedFormat = 'Binary AndroidManifest.xml';
 			state.scannedFiles.push(file.name);
 			updateProgress('Parsing Binary AXML...', 'Decoding UTF-8 & UTF-16LE string pool', 50);
@@ -237,6 +243,9 @@ async function processUploadedFile(file) {
 			await scanBinaryInChunks(buffer, file.name, true);
 			if (typeof auditCollectDex === 'function') auditCollectDex(buffer);
 		} 
+		else if (window.ByteSiftFormats && await window.ByteSiftFormats.analyzeFile(file, buffer, ext)) {
+			// handled by the format registry (fmt-*.js): documents, packages, containers, models, firmware, data, certificates ...
+		}
 		else {
 			// Archive-based formats (.apk, .xapk, .apks, .aab, .ipa, .crx, .xpi, .zip)
 			const zipBuffer = stripCrxHeaderIfNeeded(buffer, ext);
@@ -305,6 +314,7 @@ function resetAnalysisState(file) {
 	state.hashReady = null;
 	state.mimeType = '';
 	state.viewOnly = false;
+	state.artifact = null;
 	state.audit = (typeof newAuditState === 'function') ? newAuditState() : null;
 	state.detectedFormat = '';
 	state.appIdentifier = 'Unknown';
@@ -1290,6 +1300,10 @@ function renderCurrentTab() {
 		if (typeof renderAuditTab === 'function') renderAuditTab();
 		return;
 	}
+	if (tab === 'diff') {
+		if (typeof renderDiffTab === 'function') renderDiffTab();
+		return;
+	}
 
 	if (tab === 'permissions') {
 		const tbody = document.getElementById('tbody-permissions');
@@ -1550,6 +1564,8 @@ async function computeSha256Hex(arrayBuffer) {
 
 function guessMimeType(ext) {
 	const map = {
+		doc: 'application/msword', xls: 'application/vnd.ms-excel', ppt: 'application/vnd.ms-powerpoint', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+		exe: 'application/vnd.microsoft.portable-executable', dll: 'application/vnd.microsoft.portable-executable', gguf: 'application/octet-stream', tgz: 'application/gzip', gz: 'application/gzip', tar: 'application/x-tar', whl: 'application/zip',
 		apk: 'application/vnd.android.package-archive',
 		xapk: 'application/zip', apks: 'application/zip', zip: 'application/zip',
 		aab: 'application/octet-stream', dex: 'application/octet-stream',
@@ -1559,6 +1575,15 @@ function guessMimeType(ext) {
 		xml: 'application/xml'
 	};
 	return map[ext] || '';
+}
+
+// Universal artifact descriptor: what kind of file this report is about.
+function artifactInfo() {
+	if (state.artifact) return state.artifact;
+	const f = state.detectedFormat || '';
+	const type = /\.xapk|Split/i.test(f) ? 'android-split-package' : /\.aab/i.test(f) ? 'android-app-bundle' : /\.apk|Android Package/i.test(f) ? 'android-apk' : /\.ipa/i.test(f) ? 'ios-ipa' : /Extension/i.test(f) ? 'browser-extension' : /\.dex/i.test(f) ? 'android-dex' : /Manifest/i.test(f) ? 'android-manifest' : /ZIP/i.test(f) ? 'zip-archive' : 'unknown';
+	const m = state.audit && state.audit.manifest;
+	return { type, name: (m && m.package) || state.appIdentifier || undefined, version: (m && m.versionName) || undefined };
 }
 
 // Heuristic verdict. Static analysis cannot prove a file is safe: tune the thresholds to your policy.
@@ -1583,6 +1608,8 @@ function assessRisk() {
 	if (highRisk >= 3) basis.push(`${highRisk} high-risk permissions requested`);
 	if (sg && sg.apksChecked > 0 && sg.apksSigned === 0) basis.push('Package is unsigned');
 	if (sg && sg.certs.some(c => c.leaf && c.debug)) basis.push('Signed with the Android debug certificate');
+	const pkgHigh = (state.audit && (state.audit.pkg || state.audit.doc || state.audit.gguf || state.audit.pe || state.audit.file) && state.audit.findings) ? state.audit.findings.filter(f => /^(?:Package|Document|Model|Binary|Data|Security|Container|Firmware|Archive|Torrent|Other)$/.test(f.cat) && f.sev === 'High') : [];
+	pkgHigh.slice(0, 4).forEach(f => basis.push(f.title));
 	return basis.length
 		? { verdict: 'suspicious', level: 'indicators_found', basis }
 		: { verdict: 'clean', level: 'no_indicators_found', basis: ['No high-risk indicator matched the static checks.'] };
@@ -1603,9 +1630,10 @@ function buildReportData() {
 		sha256: state.sha256 || '',
 		sha1: state.sha1 || undefined,
 		md5: state.md5 || undefined,
+		artifact: artifactInfo(),
 		analyzer: { name: 'ByteSift', version: ANALYZER_VERSION },
 		verdict: computeVerdict(),
-		risk: (function () { const r = assessRisk(); return { level: r.level, confidence: 'static-analysis-only', basis: r.basis, limitations: RISK_LIMITATIONS }; })(),
+		risk: (function () { const r = assessRisk(); return { level: r.level, confidence: 'static-analysis-only', basis: r.basis, limitations: (state.audit && state.audit.pkg && window.ByteSiftPkg) ? window.ByteSiftPkg.LIMITATIONS : (state.audit && state.audit.doc && window.ByteSiftDoc) ? window.ByteSiftDoc.LIMITATIONS : (state.audit && state.audit.gguf && window.ByteSiftGguf) ? window.ByteSiftGguf.LIMITATIONS : (state.audit && state.audit.pe && window.ByteSiftPe) ? window.ByteSiftPe.LIMITATIONS : (state.audit && state.audit.file && window.ByteSiftFormats) ? window.ByteSiftFormats.LIMITATIONS : RISK_LIMITATIONS }; })(),
 		mimeType: state.mimeType || '',
 		size: state.fileSize,
 		fileName: state.fileName,

@@ -139,7 +139,7 @@ function asset($path){
         <!-- Drag & Drop Upload Zone -->
         <div id="dropZoneContainer" class="max-w-3xl mx-auto mt-4">
             <div id="dropZone" class="relative group cursor-pointer rounded-2xl border-2 border-dashed border-slate-700/90 hover:border-cyan-500/70 bg-slate-900/40 hover:bg-slate-900/80 p-10 sm:p-14 text-center transition-all duration-200 shadow-xl">
-                <input type="file" id="fileInput" accept=".apk,.xapk,.apks,.aab,.ipa,.crx,.xpi,.zip,.xml,.dex" class="hidden" />
+                <input type="file" id="fileInput" accept=".apk,.xapk,.apks,.aab,.ipa,.crx,.xpi,.zip,.xml,.dex,.tgz,.gz,.tar,.whl,.docx,.docm,.dotm,.xlsx,.xlsm,.xlsb,.pptx,.pptm,.doc,.xls,.ppt,.dotx,.xltx,.xltm,.xlam,.potx,.potm,.ppsx,.ppsm,.dot,.xlt,.pot,.pps,.gguf,.exe,.dll,.sys,.scr,.ocx,.cpl,.msi,.pdf,.rtf,.crate,.gem,.jar,.war,.ear,.nupkg,.snupkg,.docker,.oci,.safetensors,.onnx,.pt,.pth,.ckpt,.pkl,.bin,.img,.fw,.csv,.tsv,.json,.jsonl,.ndjson,.parquet,.sqlite,.sqlite3,.db,.pem,.crt,.cer,.der,.key,.pfx,.p12,.sig,.asc,.7z,.rar,.tar,.torrent" class="hidden" />
 
                 <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-slate-800/90 group-hover:bg-cyan-500/10 border border-slate-700 group-hover:border-cyan-500/40 flex items-center justify-center text-slate-400 group-hover:text-cyan-400 transition-colors">
                     <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -159,11 +159,18 @@ function asset($path){
 
                 <!-- Supported Formats Grid -->
                 <div class="mt-8 pt-6 border-t border-slate-800/80 flex flex-wrap justify-center gap-2">
-                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-emerald-400 border border-slate-800">.apk</span>
-                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-emerald-400 border border-slate-800">.xapk / .apks</span>
-                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-emerald-400 border border-slate-800">.aab</span>
-                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-sky-400 border border-slate-800">.ipa</span>
-                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-amber-400 border border-slate-800">.crx / .xpi / .zip</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-emerald-400 border border-slate-800"><span class="text-slate-500">Mobile</span> .apk .aab .apks .xapk .ipa</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-amber-400 border border-slate-800"><span class="text-slate-500">Extensions</span> .crx .xpi</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-sky-400 border border-slate-800"><span class="text-slate-500">Desktop</span> .exe .dll .msi .sys</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-amber-400 border border-slate-800"><span class="text-slate-500">Documents</span> .pdf .docx .xlsx .pptx .rtf</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-rose-400 border border-slate-800"><span class="text-slate-500">Packages</span> .tgz .whl .crate .gem .jar .war .nupkg</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-cyan-400 border border-slate-800"><span class="text-slate-500">Containers</span> .docker .oci</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-fuchsia-400 border border-slate-800"><span class="text-slate-500">AI</span> .gguf .safetensors .onnx</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-orange-400 border border-slate-800"><span class="text-slate-500">Firmware</span> .bin .img .fw</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-teal-400 border border-slate-800"><span class="text-slate-500">Data</span> .csv .json .jsonl .parquet .sqlite</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-red-400 border border-slate-800"><span class="text-slate-500">Security</span> .pem .crt .pfx .sig</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-slate-400 border border-slate-800"><span class="text-slate-500">Archives</span> .zip .tar .gz .7z .rar</span>
+                    <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-lime-400 border border-slate-800"><span class="text-slate-500">Torrent</span> .torrent</span>
                     <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-purple-400 border border-slate-800">AndroidManifest.xml</span>
                     <span class="px-2.5 py-1 rounded-md text-xs font-mono bg-slate-950/80 text-purple-400 border border-slate-800">classes.dex</span>
                 </div>
@@ -294,27 +301,31 @@ function asset($path){
             <div class="border-b border-slate-800 flex items-center justify-between gap-2 overflow-x-auto">
                 <div class="flex gap-1 sm:gap-2">
                     <button data-tab="permissions" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-cyan-400 text-cyan-400 flex items-center space-x-2 transition-colors">
-                        <span>Permissions</span>
+                        <span>Permissions & Privacy</span>
                         <span id="badge-permissions" class="px-2 py-0.5 text-xs rounded-full bg-cyan-500/20 text-cyan-300">0</span>
                     </button>
                     <button data-tab="endpoints" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
-                        <span>Network Endpoints</span>
+                        <span>Network Endpoints & IPs</span>
                         <span id="badge-endpoints" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300">0</span>
                     </button>
                     <button data-tab="components" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
-                        <span>Metadata</span>
+                        <span>App Components & Metadata</span>
                         <span id="badge-components" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300">0</span>
                     </button>
                     <button data-tab="secrets" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
-                        <span>Credentials</span>
+                        <span>Secrets & Credentials</span>
                         <span id="badge-secrets" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300">0</span>
                     </button>
                     <button data-tab="audit" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
                         <span>Security Audit</span>
                         <span id="badge-audit" class="px-2 py-0.5 text-xs rounded-full bg-cyan-500/20 text-cyan-300">0</span>
                     </button>
+                    <button data-tab="diff" class="tab-btn shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
+                        <span>Compare</span>
+                        <span id="badge-diff" class="px-2 py-0.5 text-xs rounded-full bg-cyan-500/20 text-cyan-300">0</span>
+                    </button>
                     <button id="devStringsTabBtn" data-tab="strings" class="tab-btn hidden shrink-0 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center space-x-2 transition-colors">
-                        <span>Raw Strings</span>
+                        <span>Raw Strings (Dev)</span>
                         <span id="badge-strings" class="px-2 py-0.5 text-xs rounded-full bg-slate-800 text-slate-300">0</span>
                     </button>
                 </div>
@@ -459,6 +470,9 @@ function asset($path){
             <!-- TAB: Security Audit -->
             <div id="panel-audit" class="tab-panel hidden space-y-6"></div>
 
+            <!-- TAB: Compare versions -->
+            <div id="panel-diff" class="tab-panel hidden space-y-6"></div>
+
             <div id="panel-strings" class="tab-panel hidden bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow">
                 <div class="overflow-x-auto max-h-[580px]">
                     <table class="w-full text-left border-collapse">
@@ -485,11 +499,20 @@ function asset($path){
 
     <script src="<?php echo asset('js/js.js');?>"></script>
     <script src="<?php echo asset('js/audit.js');?>"></script>
+    <script src="<?php echo asset('js/pkg.js');?>"></script>
+    <script src="<?php echo asset('js/docs.js');?>"></script>
+    <script src="<?php echo asset('js/gguf.js');?>"></script>
+    <script src="<?php echo asset('js/pe.js');?>"></script>
+    <script src="<?php echo asset('js/fmt-core.js');?>"></script>
+    <script src="<?php echo asset('js/fmt-docs.js');?>"></script>
+    <script src="<?php echo asset('js/fmt-pkgs.js');?>"></script>
+    <script src="<?php echo asset('js/fmt-ai.js');?>"></script>
     <script src="<?php echo asset('js/publish.js');?>"></script>
     <script>
         window.BYTESIFT_REPORT = <?= json_encode($report) ?>;
         window.BYTESIFT_TRUSTED_AUTHORS = <?= json_encode($trustedAuthors, JSON_HEX_TAG | JSON_HEX_AMP) ?>;
     </script>
     <script src="<?php echo asset('js/view.js');?>"></script>
+    <script src="<?php echo asset('js/diff.js');?>"></script>
 </body>
 </html>
